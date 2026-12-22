@@ -1,7 +1,7 @@
 {
   "name": "Album Fix",
   "author": "Wzkiie",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Ergänzt fehlende Album-, Jahr- und Cover-Tags in Opus- und MP3-Dateien über die öffentliche Deezer-API",
   "permissions": {
     "library": {
