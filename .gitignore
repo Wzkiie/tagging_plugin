@@ -1,3 +1,4 @@
 plugin.wasm
 *.ndp
 .DS_Store
+CLAUDE.md

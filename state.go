@@ -20,6 +20,43 @@ type fileState struct {
 	TolMax   float64 `json:"x,omitempty"`
 	MinScore float64 `json:"c,omitempty"`
 	Dry      bool    `json:"y,omitempty"` // Eintrag stammt aus einem Probelauf
+	Until    int64   `json:"u,omitempty"` // nicht vor diesem Zeitpunkt erneut abfragen (0 = alter Eintrag: t + retry_days)
+	Rules    int     `json:"v,omitempty"` // matchRules beim Eintrag
+}
+
+// matchRules hochzählen, wenn sich die Erkennung ändert: sonst warten abgelehnte Dateien die volle Frist ab.
+const matchRules = 1
+
+const (
+	lastingFactor = 4                   // sichere Ablehnungen: retry_days * 4 ...
+	lastingMax    = 56 * 24 * time.Hour // ... höchstens 8 Wochen (außer retry_days ist selbst größer)
+)
+
+// retryWait: Wartezeit bis zum nächsten Versuch. Sichere Ablehnungen bekommen je Datei bis zu 25 % Zuschlag,
+// damit nicht alle am selben Tag wieder fällig werden. Der Abzug von 6 h sorgt dafür, dass der tägliche Lauf
+// die Datei am N-ten Tag erwischt und nicht erst einen Tag später.
+func retryWait(s settings, key string, lasting bool) time.Duration {
+	wait := retryTTL(s)
+	if lasting {
+		wait = max(wait, min(wait*lastingFactor, lastingMax))
+		h := fnv.New32a()
+		h.Write([]byte(key))
+		wait += wait / 4 * time.Duration(h.Sum32()%1000) / 1000
+	}
+	if wait >= 24*time.Hour {
+		wait -= 6 * time.Hour
+	}
+	return wait
+}
+
+func (f fileState) waiting(now int64, s settings) bool {
+	if s.RetryDays == 0 {
+		return false
+	}
+	if f.Until == 0 {
+		return float64(now-f.Tried) < s.RetryDays*86400
+	}
+	return f.Rules == matchRules && now < f.Until
 }
 
 // runState ist der Fortschritt des laufenden Durchgangs über mehrere Plugin-Aufrufe.

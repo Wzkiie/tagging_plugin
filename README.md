@@ -47,7 +47,7 @@ existing tags are never overwritten. The audio data stays byte-identical.
 | `limit_per_run` | `0` | max. lookups per run, counted across all chunks (`0` = unlimited); the next run continues with the rest |
 | `playlists` | empty | only tracks from these playlists (names, comma separated) |
 | `playlist_user` | empty | Navidrome user who owns the playlists (required with `playlists`; the plugin needs access to that user, `--users` / `--all-users`) |
-| `retry_days` | `7` | re-check rejected files only after this many days |
+| `retry_days` | `7` | re-check rejected files only after this many days. Lasting rejections (duration, different album, too dissimilar, sampler, missing tags) wait 4× as long (max. 8 weeks) plus up to 25 % spread |
 | `min_age_min` | `10` | skip files younger than this (a downloader may still be writing them) |
 | `cron` | `30 4 * * *` | schedule |
 | `run_on_start` | `true` | start a run shortly after loading and after every config change. **Note:** with `dry_run=false` this writes immediately; combine with `limit_per_run` for the first real run |

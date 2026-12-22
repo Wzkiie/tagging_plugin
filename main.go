@@ -339,6 +339,13 @@ func mtimeOf(path string) int64 {
 
 var unknownAlbums = map[string]bool{"": true, "unknown album": true, "unknown": true, "unbekanntes album": true}
 
+// albumMissing: leeres oder "Unknown Album". Alben nur aus Zeichen ("+", "÷", "+++") ergibt Norm ebenfalls "",
+// sie sind aber gesetzt und bleiben unangetastet.
+func albumMissing(album string) bool {
+	n := match.Norm(album)
+	return unknownAlbums[n] && (n != "" || strings.TrimSpace(album) == "")
+}
+
 // processFile prüft eine Datei und ergänzt sie bei sicherem Treffer. Fehler errBudget/errQuota brechen den Durchgang ab.
 func processFile(path, kind, key, rel string, s settings, dz *deezerClient, st *passStats, plOn bool, plTracks []plEntry) error {
 	if rec, err := fsutil.Recover(path); err != nil {
@@ -353,7 +360,7 @@ func processFile(path, kind, key, rel string, s settings, dz *deezerClient, st *
 	if prev, ok := loadFileState(key); ok && prev.MTime == mt {
 		switch {
 		case prev.Status == "rej" && prev.Dry == s.DryRun && prev.Tol == s.DurTol && prev.TolMax == s.DurTolMax && prev.MinScore == s.MinScore &&
-			float64(now-prev.Tried) < s.RetryDays*86400:
+			prev.waiting(now, s):
 			st.skipped++
 			return nil
 		}
@@ -373,19 +380,22 @@ func processFile(path, kind, key, rel string, s settings, dz *deezerClient, st *
 		st.skipped++
 		return nil
 	}
-	needAlbum := unknownAlbums[match.Norm(m.Album)]
+	needAlbum := albumMissing(m.Album)
 	needCover := !m.HasCover
 	if !needAlbum && !needCover {
 		st.skipped++
 		return nil
 	}
-	reject := func(reason string) {
+	// lasting: an der Ablehnung ändert sich so schnell nichts, deshalb deutlich seltener neu abfragen
+	reject := func(reason string, lasting bool) {
 		st.rejected++
 		logf(pdk.LogInfo, "abgelehnt: %s (%s)", rel, reason)
-		saveFileState(key, fileState{Status: "rej", MTime: mt, Reason: reason, Tol: s.DurTol, TolMax: s.DurTolMax, MinScore: s.MinScore, Dry: s.DryRun}, retryTTL(s))
+		wait := retryWait(s, key, lasting)
+		saveFileState(key, fileState{Status: "rej", MTime: mt, Reason: reason, Tol: s.DurTol, TolMax: s.DurTolMax, MinScore: s.MinScore, Dry: s.DryRun,
+			Until: now + int64(wait.Seconds()), Rules: matchRules}, wait)
 	}
 	if m.Title == "" || m.Artist == "" {
-		reject("Titel/Artist-Tag fehlt")
+		reject("Titel/Artist-Tag fehlt", true)
 		return nil
 	}
 
@@ -412,13 +422,13 @@ func processFile(path, kind, key, rel string, s settings, dz *deezerClient, st *
 	}
 	st.netFails = 0
 	if album == nil {
-		reject(reason)
+		reject(reason, reason != reasonNoHit) // neue Veröffentlichungen tauchen bei Deezer erst später auf
 		return nil
 	}
 
-	if !needAlbum && needCover && match.Ratio(m.Album, album.Title) < 0.9 {
+	if !needAlbum && needCover && !match.SameAlbum(m.Album, album.Title) {
 		// Das Cover gehört zum Deezer-Album: nur einbetten, wenn es zum Album im Tag passt
-		reject(fmt.Sprintf("Album im Tag (%q) weicht vom Deezer-Album (%q) ab", m.Album, album.Title))
+		reject(fmt.Sprintf("Album im Tag (%q) weicht vom Deezer-Album (%q) ab", m.Album, album.Title), true)
 		return nil
 	}
 

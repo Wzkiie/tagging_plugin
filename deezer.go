@@ -13,7 +13,10 @@ import (
 	"github.com/navidrome/navidrome/plugins/pdk/go/host"
 )
 
-const deezerAPI = "https://api.deezer.com"
+const (
+	deezerAPI   = "https://api.deezer.com"
+	reasonNoHit = "kein Treffer"
+)
 
 var (
 	errQuota  = errors.New("Deezer-Rate-Limit erreicht")
@@ -117,7 +120,7 @@ func (d *deezerClient) lookup(artist, title string, length float64, s settings) 
 	if len(ok) == 0 {
 		switch {
 		case best == nil:
-			return nil, 0, 0, "kein Treffer", nil
+			return nil, 0, 0, reasonNoHit, nil
 		case best.Score < s.MinScore:
 			return nil, best.Score, 0, "Titel/Artist zu unähnlich", nil
 		}
